@@ -498,6 +498,7 @@ document.addEventListener('visibilitychange', async () => {
   } catch (e) { /* 次の操作で読み直す */ }
 });
 const query = new URLSearchParams(location.search), checkFirst = query.get('view') === 'check' || /view=check/.test(query.get('liff.state') || '');
+let openTold = false;
 async function start() {
   $('#main').innerHTML = '<div class="page"><p class="loading" role="status">読み込んでいます…</p></div>';
   identity = identity || identify();
@@ -505,6 +506,8 @@ async function start() {
   loadDraft(); history.replaceState({ kj: 0 }, '');
   if (checkFirst) openCheck(); else showStep(0);
   identity.then(updateBar);
+  // LINEから予約ページを開いたことを、お店に知らせる（予約の確認のときは知らせない）。失敗しても予約には影響しない
+  if (!checkFirst && !openTold) { openTold = true; identity.then(() => idToken && call('opened', { idToken })).catch(() => {}); }
 }
 start();
 
