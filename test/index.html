@@ -46,6 +46,7 @@ const SHOP_AREA = '岐阜県各務原市';
 const VISUALS = { 'セット': ['🎁', '#f4dfb5'], '唐揚げ': ['🍗', '#f6d5b6'], '丼': ['🍚', '#eddfc8'], '弁当': ['🍱', '#e1e4c8'], 'サイド': ['🍟', '#f7e6b6'], 'ドリンク': ['🥤', '#dce8de'] };
 const CATEGORY_ORDER = Object.keys(VISUALS), ADDON = '追加';
 const FLAVOR = { soy: '醤油', salt: '塩', uma: '旨', beni: '紅しょうが', rice: 'ご飯', sauce: 'ハニーマスタードのタレ' };
+const PENDING = 'kj-pending';
 const DRAFT = 'kj-cart', DRAFT_MS = 3 * 60 * 60 * 1000;
 
 let config = null, menu = [], categories = [], cart = {};
@@ -82,9 +83,11 @@ async function loadConfig() {
   config = await call('getConfig'); configAt = Date.now(); menu = config.menu;
   setCategories();
   if (!editing?.locked) {
-    const removed = Object.keys(cart).filter(k => !find(k)); removed.forEach(k => delete cart[k]); limitAddon();
-    if (removed.length) notice = '販売していない商品をご注文内容から外しました。';
-    if (removed.length) saveDraft();
+    const before = canonical(cart), removed = Object.keys(cart).filter(k => !find(k)); removed.forEach(k => delete cart[k]); limitAddon();
+    if (before !== canonical(cart)) {
+      notice = '販売していない商品をご注文内容から外しました。ご注文内容を確かめてください。'; saveDraft();
+      if (!editing && step >= 1 && step <= 3) { time = null; avail = null; discardAhead(); showStep(0); return true; }
+    }
   }
   if (step === 0) keepView(() => { renderMenu(); if ($('#detail').open) { if (find(detailId)) renderDetail(detailId); else $('#detail').close(); } if ($('#cart').open) renderCart(); updateBar(); });
   scheduleAhead();
@@ -103,6 +106,10 @@ function keepView(fn) {
   scrolls.forEach(([d, top]) => d.scrollTop = top); $('#tabs').scrollLeft = x; window.scrollTo({ left: 0, top: y, behavior: 'instant' });
 }
 function accepting() { return !!config && config.open && config.dates.length > 0; }
+
+function pendingMark(value) { try { if (value) localStorage.setItem(PENDING, String(Date.now())); else localStorage.removeItem(PENDING); } catch (e) { /* 使えない端末では残さない */ } }
+function pendingNotice() { try { const t = Number(localStorage.getItem(PENDING)); if (t > 0 && Date.now() >= t && Date.now() - t <= 60 * 60 * 1000) notice = 'さきほどの予約は、入っている場合があります。もう一度予約する前に、「予約の確認」をご覧ください。'; } catch (e) { /* 使えない端末 */ } }
+function editExpired(e) { return editing && e.code === 'LINE_AUTH' ? 'LINEの確認の時間が切れました。この画面を閉じて、もう一度開いてから変更してください。元のご予約はそのまま残っています。' : e.message; }
 
 /* ---------- LINE ---------- */
 function loadLiff() {
@@ -286,7 +293,7 @@ async function fetchEditingAvailability() {
     if (my !== availSeq) return; avail = a;
     if (date && (!dayOf(date) || dayOf(date).short.length || !freeCount(date))) date = hour = time = null;
     if (time && !slotsOf(date).some(s => s.time === time && !s.reason)) { time = null; notice = notice || '選んでいた時刻は選べなくなりました。ほかの時刻をお選びください。'; }
-  } catch (e) { if (my !== availSeq) return; availError = e.message; }
+  } catch (e) { if (my !== availSeq) return; availError = editExpired(e); }
   if (step === 1) renderDates(); updateBar();
 }
 function dayNote(d) {
@@ -400,20 +407,28 @@ async function submitReservation() {
   if (!pay) { setFieldError('pay', '現金かPayPayを選んでください。'); $('#pay').focus({ preventScroll: true }); $('#pay').scrollIntoView({ block: 'center' }); return; }
   const who3 = stage === 'known' || (stage === 'ask' && linked) ? { kind: stage } : linked ? { kind: 'phone', phone: customer.phone } : { kind: 'phone', phone: customer.phone, name: customer.name.trim(), area: customer.area, source: customer.source };
   const body = editing ? { reservationId: editing.original.reservationId, cart, date, time, pay, ...checkAuth } : { cart, date, time, pay, request: request.trim(), customer: who3, ...auth() };
+  body.total = total();
   const requestId = requestIdFor(body), wasEditing = !!editing; setBusy(true);
+  if (!wasEditing) pendingMark(true);
   try {
     const r = await call(wasEditing ? 'changeMine' : 'reserve', { ...body, requestId }); setBusy(false);
+    if (!wasEditing) pendingMark(false);
     result = { ...r, edited: wasEditing };
     if (!wasEditing && idToken) { who = { kind: 'known', last4 }; identity = Promise.resolve(); }
     if (!idToken) checkAuth = { phone: wasEditing ? checkAuth.phone : customer.phone, reservationId: r.reservationId };
     resetOrder(!wasEditing); if (wasEditing) loadDraft(); showStep(4);
   } catch (e) {
-    setBusy(false); notice = e.message;
+    if (!wasEditing && e.code !== 'NETWORK') pendingMark(false);
+    setBusy(false); notice = editExpired(e);
     if (e.code === 'LINE_AUTH' && !editing) { lineExpired(); return; }
+    if (e.code === 'CHANGED') {
+      try { if (await loadConfig()) return; } catch (x) { /* 次の操作で読み直す */ }
+      notice = e.message; renderReview(); updateBar(); notice = ''; window.scrollTo(0, 0); return;
+    }
     if (['SLOT_TAKEN', 'TOO_LATE', 'SOLD_OUT', 'XMAS', 'CLOSED', 'INVALID'].includes(e.code)) {
       discardAhead();
       if (e.code === 'SLOT_TAKEN') notice = 'その時間は、たった今ほかのご予約で埋まりました。別の時刻をお選びください。';
-      const message = notice; try { await loadConfig(); } catch (x) { /* 次の画面で読み直す */ }
+      const message = notice; try { if (await loadConfig()) return; } catch (x) { /* 次の画面で読み直す */ }
       notice = message; avail = null;
       if (!['CLOSED', 'INVALID'].includes(e.code) || editing) time = null;
       showStep(editing || !['CLOSED', 'INVALID'].includes(e.code) ? 1 : 0); return;
@@ -431,7 +446,7 @@ async function openCheck() {
 }
 async function fetchCheck() {
   checkError = ''; checkList = null; renderCheck(true);
-  try { checkList = await call('myReservations', checkAuth); }
+  try { checkList = await call('myReservations', checkAuth); pendingMark(false); }
   catch (e) {
     checkError = e.message;
     if (e.code === 'LINE_AUTH') { idToken = ''; who = { kind: 'phone' }; checkAuth = null; checkError = 'LINEの確認の時間が切れました。この画面を閉じて開き直すか、電話番号と予約番号でお調べください。'; }
@@ -580,7 +595,7 @@ async function start() {
   }
   if (menu.length && !checkFirst) showStep(0, true);
   else $('#main').innerHTML = '<div class="page"><p class="loading" role="status">読み込んでいます…</p></div>';
-  identity = identity || identify();
+  pendingNotice(); identity = identity || identify();
   try { await loadConfig(); } catch (e) { loadError = e.message; if (step === 0) { $('#cart').close(); $('#detail').close(); renderMenu(); } return; }
   if (checkFirst) openCheck(); else if (step === 0) updateBar();
   identity.then(updateBar);
