@@ -347,15 +347,18 @@ async function fetchEditingAvailability() {
   } catch (e) { if (my !== availSeq) return; availError = editExpired(e); }
   if (step === 1) renderDates(); updateBar();
 }
+/** 今日の受け取りに、もう間に合わない（売り切れより先に見る） */
+function dayOver(d) { return d.slots.every(s => s.reason === 'late'); }
 function dayNote(d) {
+  if (dayOver(d)) return d.date === config.today ? '本日の<wbr>受付終了' : '受付終了';
   if (d.short.length) return '売り切れあり'; const n = freeCount(d.date); if (n) return '空きあり';
-  return d.slots.some(s => s.reason === 'xmas') ? '受付停止中' : d.slots.every(s => s.reason === 'late') ? '受付終了' : '空きなし';
+  return d.slots.some(s => s.reason === 'xmas') ? '受付停止中' : '空きなし';
 }
 function renderDates() {
   let body;
   if (availError) body = `<p class="error" role="alert">${escape(availError)}</p><button class="ghost" data-retry-avail>もう一度読み込む</button>`;
   else if (!avail) body = '<p class="loading" role="status">空き時間を調べています…</p>';
-  else body = `<h2>1. 日にちを選ぶ</h2><div class="dates">${avail.map(d => `<button class="choice" data-date="${d.date}" aria-pressed="${date === d.date}" ${d.short.length || !freeCount(d.date) ? 'disabled' : ''}>${dateLabel(d.date)}<span>${dayNote(d)}</span></button>`).join('')}</div>${avail.filter(d => d.short.length).map(d => `<p class="error">${dateLabel(d.date)}は「${escape(d.short.map(f => FLAVOR[f] || f).join('・'))}」が足りないため、今のご注文ではお受けできません。商品を減らすか、ほかの日をお選びください。</p>`).join('')}<p class="muted">注文数に応じて受取時間が異なります</p><div id="hour-area">${date === null ? '<p class="muted">日にちを選ぶと、時間帯が表示されます。</p>' : hoursHTML()}</div><div id="time-area">${hour === null ? '' : timesHTML()}</div>`;
+  else body = `<h2>1. 日にちを選ぶ</h2><div class="dates">${avail.map(d => `<button class="choice" data-date="${d.date}" aria-pressed="${date === d.date}" ${d.short.length || !freeCount(d.date) ? 'disabled' : ''}>${dateLabel(d.date)}<span>${dayNote(d)}</span></button>`).join('')}</div>${avail.filter(d => d.short.length && !dayOver(d)).map(d => `<p class="error">${dateLabel(d.date)}は「${escape(d.short.map(f => FLAVOR[f] || f).join('・'))}」が足りないため、今のご注文ではお受けできません。商品を減らすか、ほかの日をお選びください。</p>`).join('')}<p class="muted">注文数に応じて受取時間が異なります</p><div id="hour-area">${date === null ? '<p class="muted">日にちを選ぶと、時間帯が表示されます。</p>' : hoursHTML()}</div><div id="time-area">${hour === null ? '' : timesHTML()}</div>`;
   const now = editing ? `<p class="lead">今のご予約：${pickupText(editing.original.date, editing.original.time)}<br>確定するまで、元のご予約はそのまま残ります。${editing.locked ? '<br>今は販売していない商品が入っているため、変えられるのは日時だけです。' : ''}</p>` : '';
   $('#main').innerHTML = `<div class="page">${editing ? '<button class="back" data-stop-edit>‹ 変更をやめる</button>' : backButton(0)}<h1 tabindex="-1">受け取り日時</h1>${now}${editing && !editing.locked ? '<button class="ghost" data-step="0">商品を変える</button>' : ''}${noticeHTML()}${body}</div>`;
 }
