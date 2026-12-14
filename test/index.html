@@ -291,7 +291,7 @@ async function fetchEditingAvailability() {
 }
 function dayNote(d) {
   if (d.short.length) return '売り切れあり'; const n = freeCount(d.date); if (n) return '空きあり';
-  return d.slots.some(s => s.reason === 'xmas') ? '受付停止中' : d.slots.every(s => s.reason === 'late') ? '受付終了' : '予約済み';
+  return d.slots.some(s => s.reason === 'xmas') ? '受付停止中' : d.slots.every(s => s.reason === 'late') ? '受付終了' : '空きなし';
 }
 function renderDates() {
   let body;
@@ -302,7 +302,7 @@ function renderDates() {
   $('#main').innerHTML = `<div class="page">${editing ? '<button class="back" data-stop-edit>‹ 変更をやめる</button>' : backButton(0)}<h1 tabindex="-1">受け取り日時</h1>${now}${editing && !editing.locked ? '<button class="ghost" data-step="0">商品を変える</button>' : ''}${noticeHTML()}${body}</div>`;
 }
 /** 選べない理由。狭い枠では「調理が間に／合いません」で折り返す */
-function whyNot(late) { return late ? '調理が間に<wbr>合いません' : '予約済み'; }
+function whyNot(late) { return late ? '調理が間に<wbr>合いません' : '空きなし'; }
 function hoursHTML() {
   const hs = [...new Set(slotsOf(date).map(s => Number(s.time.slice(0, 2))))];
   return `<h2>2. 時間帯を選ぶ</h2><div class="hours">${hs.map(h => { const r = freeCount(date, h); return `<button class="choice" data-hour="${h}" aria-pressed="${hour === h}" ${r ? '' : 'disabled'}>${h}時台<span>${r === 0 ? whyNot(slotsOf(date, h).every(s => s.reason === 'late')) : r <= 3 ? '残りわずか' : '空きあり'}</span></button>`; }).join('')}</div>`;
