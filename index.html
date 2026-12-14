@@ -105,7 +105,12 @@ function keepView(fn) {
   if (selector) { const target = scope.querySelector(selector); (target?.disabled ? scope.querySelector('[data-hour][aria-pressed="true"]:not(:disabled)') || scope.querySelector('[data-date][aria-pressed="true"]:not(:disabled)') : target)?.focus({ preventScroll: true }); }
   scrolls.forEach(([d, top]) => d.scrollTop = top); $('#tabs').scrollLeft = x; window.scrollTo({ left: 0, top: y, behavior: 'instant' });
 }
-function accepting() { return !!config && config.open && config.dates.length > 0; }
+/** 選べる日が残っているか。今日だけなら、最後の受け取り（18:00）に間に合う間 */
+function accepting() { return !!config && config.open && config.dates.length > 0 && !(todayOnly() && config.now > 1075); }
+function closedHTML() {
+  const day = d => { const t = new Date(d + 'T12:00:00+09:00'); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}（${'日月火水木金土'[t.getUTCDay()]}）`; }, n = config.open && config.next;
+  return `<p class="lead"><strong>ただいま予約を受け付けていません。</strong>${config.weekly ? '<br>毎週<strong>水曜日のお昼12時</strong>に、その週の予約枠を開放します。' : ''}${n ? `<br>次回：<strong>${day(n.date)} ${config.weekly}から</strong><br>受け取り日：${n.days.map(d => '<span style="white-space:nowrap">' + day(d) + '</span>').join('・')}` : ''}<br>メニューはご覧いただけます。</p>`;
+}
 
 function pendingMark(value) { try { if (value) localStorage.setItem(PENDING, String(Date.now())); else localStorage.removeItem(PENDING); } catch (e) { /* 使えない端末では残さない */ } }
 function pendingNotice() { try { const t = Number(localStorage.getItem(PENDING)); if (t > 0 && Date.now() >= t && Date.now() - t <= 60 * 60 * 1000) notice = 'さきほどの予約は、入っている場合があります。もう一度予約する前に、「予約の確認」をご覧ください。'; } catch (e) { /* 使えない端末 */ } }
@@ -222,7 +227,7 @@ function addon() {
 function bannerHTML() {
   if (editing) return `<p class="lead">${escape(editing.original.reservationId)} を変更しています。<br>確定するまで、元のご予約はそのまま残ります。</p><button class="ghost" data-stop-edit>変更をやめる</button>`;
   if (!config) return '';
-  if (!accepting()) return '<p class="lead"><strong>ただいま予約を受け付けていません。</strong><br>メニューはご覧いただけます。</p>';
+  if (!accepting()) return closedHTML();
   const s = stockToday(); if (!s) return '';
   if (otherDay) return '<p class="lead"><strong>明日以降の受け取り</strong>で選んでいます。</p><button class="ghost" data-today>本日の受け取りに戻す</button>';
   const rest = todayRest(s);
