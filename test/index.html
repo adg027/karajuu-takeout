@@ -45,7 +45,7 @@
 const SHOP_AREA = '岐阜県各務原市';
 const VISUALS = { 'セット': ['🎁', '#f4dfb5'], '唐揚げ': ['🍗', '#f6d5b6'], '丼': ['🍚', '#eddfc8'], '弁当': ['🍱', '#e1e4c8'], 'サイド': ['🍟', '#f7e6b6'], 'ドリンク': ['🥤', '#dce8de'] };
 const CATEGORY_ORDER = Object.keys(VISUALS), ADDON = '追加';
-const FLAVOR = { soy: '醤油', salt: '塩', uma: '旨', beni: '紅しょうが', rice: 'ご飯', sauce: 'ハニーマスタードのタレ' };
+const FLAVOR = { soy: '醤油', salt: '塩・紅しょうが', uma: '旨', rice: 'ご飯', sauce: 'ハニーマスタードのタレ' };
 const PENDING = 'kj-pending';
 const DRAFT = 'kj-cart', DRAFT_MS = 3 * 60 * 60 * 1000;
 
@@ -165,8 +165,12 @@ function resetOrder(clearDraft) {
 function stockToday() { const s = config?.stock; return s && s.date === config.today && config.dates.includes(config.today) ? s : null; }
 function todayOut(p) {
   const s = stockToday(); if (!s) return false;
-  return Object.keys(FLAVOR).some(f => typeof s.left[f] === 'number' && (p.flavors[f] || 0) > s.left[f]) || (s.riceOut && p.box > 0) || (s.sauceOut && (p.sauce || p.category === ADDON));
+  const need = { ...p.flavors, salt: (p.flavors.salt || 0) + (p.flavors.beni || 0) }; // 紅しょうがは塩の残りから
+  return Object.keys(FLAVOR).some(f => typeof s.left[f] === 'number' && (need[f] || 0) > s.left[f]) || (p.box > 0 && riceParts().every(([h]) => s.rice[h] < riceGrams(p))) || (s.sauceOut && (p.sauce || p.category === ADDON));
 }
+function riceGrams(p) { return p.category === '丼' || p.name.includes('大盛') ? 200 : 150; }
+/** 今日これから受け取れる時間帯。午前の受け取りは13時まで */
+function riceParts() { return [['am', '午前'], ['pm', '午後']].slice((config?.now || 0) < 780 ? 0 : 1); }
 function todayOnly() { return config?.dates.length === 1 && config.dates[0] === config.today; }
 
 /* ---------- メニュー ---------- */
@@ -190,7 +194,7 @@ function bannerHTML() {
   if (!accepting()) return '<p class="lead"><strong>ただいま予約を受け付けていません。</strong><br>メニューはご覧いただけます。</p>';
   const s = stockToday(); if (!s) return '';
   const left = Object.keys(FLAVOR).filter(f => typeof s.left[f] === 'number').map(f => s.left[f] ? `${FLAVOR[f]} 残り${s.left[f]}個` : `${FLAVOR[f]} 売り切れ`);
-  if (s.riceOut) left.push('ご飯 売り切れ'); if (s.sauceOut) left.push('ハニーマスタードのタレ 売り切れ');
+  riceParts().forEach(([h, name]) => { const g = s.rice[h]; if (typeof g === 'number') left.push(`${name}受け取りのご飯 ${g < 150 ? '売り切れ' : `残り${Math.floor(g / 150)}個分（普通盛）`}`); }); if (s.sauceOut) left.push('ハニーマスタードのタレ 売り切れ');
   return left.length ? `<p class="lead"><strong>本日の受け取り分</strong><br>${left.join('／')}${todayOnly() ? '' : '<br>ほかの日の受け取りは、いつもどおり注文できます。'}</p>` : '';
 }
 function renderMenu() {
@@ -309,13 +313,13 @@ function renderDates() {
   $('#main').innerHTML = `<div class="page">${editing ? '<button class="back" data-stop-edit>‹ 変更をやめる</button>' : backButton(0)}<h1 tabindex="-1">受け取り日時</h1>${now}${editing && !editing.locked ? '<button class="ghost" data-step="0">商品を変える</button>' : ''}${noticeHTML()}${body}</div>`;
 }
 /** 選べない理由。狭い枠では「調理が間に／合いません」で折り返す */
-function whyNot(late) { return late ? '調理が間に<wbr>合いません' : '空きなし'; }
+function whyNot(reasons) { return reasons.every(r => r === 'late') ? '調理が間に<wbr>合いません' : reasons.includes('rice') ? 'ご飯が<wbr>足りません' : '空きなし'; }
 function hoursHTML() {
   const hs = [...new Set(slotsOf(date).map(s => Number(s.time.slice(0, 2))))];
-  return `<h2>2. 時間帯を選ぶ</h2><div class="hours">${hs.map(h => { const r = freeCount(date, h); return `<button class="choice" data-hour="${h}" aria-pressed="${hour === h}" ${r ? '' : 'disabled'}>${h}時台<span>${r === 0 ? whyNot(slotsOf(date, h).every(s => s.reason === 'late')) : r <= 3 ? '残りわずか' : '空きあり'}</span></button>`; }).join('')}</div>`;
+  return `<h2>2. 時間帯を選ぶ</h2><div class="hours">${hs.map(h => { const r = freeCount(date, h); return `<button class="choice" data-hour="${h}" aria-pressed="${hour === h}" ${r ? '' : 'disabled'}>${h}時台<span>${r === 0 ? whyNot(slotsOf(date, h).map(s => s.reason)) : r <= 3 ? '残りわずか' : '空きあり'}</span></button>`; }).join('')}</div>`;
 }
 function timesHTML() {
-  return `<h2>3. 時刻を選ぶ</h2><div class="times">${slotsOf(date, hour).map(s => `<button class="choice" data-time="${s.time}" aria-pressed="${time === s.time}" ${s.reason ? 'disabled' : ''}>${s.time}${s.reason ? `<span class="slot-reason">${whyNot(s.reason === 'late')}</span>` : ''}</button>`).join('')}</div><p aria-live="polite">${time ? '受け取り：' + dateLabel(date) + ' ' + time : '受け取り時刻をお選びください。'}</p>`;
+  return `<h2>3. 時刻を選ぶ</h2><div class="times">${slotsOf(date, hour).map(s => `<button class="choice" data-time="${s.time}" aria-pressed="${time === s.time}" ${s.reason ? 'disabled' : ''}>${s.time}${s.reason ? `<span class="slot-reason">${whyNot([s.reason])}</span>` : ''}</button>`).join('')}</div><p aria-live="polite">${time ? '受け取り：' + dateLabel(date) + ' ' + time : '受け取り時刻をお選びください。'}</p>`;
 }
 
 /* ---------- お客様情報 ---------- */
