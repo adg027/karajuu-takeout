@@ -145,10 +145,15 @@ async function identify() {
       await loadLiff(); await window.liff.init({ liffId: CONFIG.LIFF_ID });
       if (window.liff.isLoggedIn()) idToken = window.liff.getIDToken() || '';
     }
-    if (idToken) { who = await call('whoami', { idToken }); last4 = who.last4 || ''; }
+    if (idToken) { who = await call('whoami', auth()); last4 = who.last4 || ''; }
   } catch (e) { who = { kind: 'phone' }; console.warn('LINEの確認ができませんでした'); }
 }
-const auth = () => idToken ? { idToken } : {};
+/** 1時間で切れるIDトークンに、12時間使えるアクセストークンを添える。途中で時間があいても、LINEのお客様のまま続けられる */
+function auth() {
+  if (!idToken) return {};
+  let accessToken = ''; try { accessToken = window.liff.getAccessToken() || ''; } catch (e) { /* 取れなければIDトークンだけ */ }
+  return { idToken, ...(accessToken && { accessToken }) };
+}
 
 /* ---------- 注文 ---------- */
 function addonItem() { return menu.find(p => p.category === ADDON); }
@@ -441,7 +446,7 @@ async function submitCustomer() {
 /** LINEの確認は1時間ほどで切れる。電話番号でそのまま続けられるようにする */
 function lineExpired() {
   idToken = ''; who = { kind: 'phone' }; identity = Promise.resolve(); stage = 'phone'; linked = false;
-  notice = 'LINEの確認の時間が切れました。お手数ですが、電話番号を入力して続けてください。'; showStep(2);
+  notice = 'LINEの確認の時間が切れました。このまま予約すると、LINEのお知らせが届きません。お知らせが必要な方は、画面を閉じて、LINEのメニューから開き直してください（選んだ商品は残ります）。'; showStep(2);
 }
 
 /* ---------- 確認・完了 ---------- */
@@ -462,7 +467,7 @@ function renderReview() {
 function payCardHTML(r) { return `<div class="pay-big"><span>お支払い</span><strong>${Number(r.total).toLocaleString('ja-JP')}円</strong><span>${escape(r.pay)}の予定</span></div>${r.pay === 'PayPay' ? '<p class="muted">店頭でお店のQRコードを読み、この金額を入れてください。</p>' : ''}`; }
 function renderDone() {
   const r = result;
-  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
+  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
 }
 /** LINEの中で開いているときだけ、お客様のトークに控えを1通送る（お店のチャット一覧に出るように）。失敗しても予約には関係しない */
 function chatText(r) { return `【${r.edited ? '予約を変更しました' : '予約しました'}】\n${pickupText(r.date, r.time)} 受け取り\n予約番号 ${r.reservationId}`; }
@@ -496,7 +501,7 @@ async function submitReservation() {
     const r = await call(wasEditing ? 'changeMine' : 'reserve', { ...body, requestId }); setBusy(false);
     if (!wasEditing) pendingMark(false);
     result = { ...r, edited: wasEditing };
-    if (!wasEditing && idToken) { who = { kind: 'known', last4 }; identity = Promise.resolve(); }
+    if (!wasEditing && idToken) { checkAuth = auth(); who = { kind: 'known', last4 }; identity = Promise.resolve(); }
     if (!idToken) checkAuth = { phone: wasEditing ? checkAuth.phone : customer.phone, reservationId: r.reservationId };
     tellChat(result);
     resetOrder(!wasEditing); if (wasEditing) loadDraft(); showStep(4);
@@ -523,8 +528,8 @@ async function submitReservation() {
 
 /* ---------- 予約の確認・変更・取り消し ---------- */
 async function openCheck() {
-  checkList = null; checkError = ''; showStep(5); await identity; if (step !== 5) return;
-  if (idToken) checkAuth = { idToken };
+  checkList = null; checkError = ''; showStep(5); renderCheck(true); await identity; if (step !== 5) return;
+  if (idToken && !checkAuth?.phone) checkAuth = auth(); // 電話番号で調べている間は、変更のあともその予約を出す
   if (checkAuth) await fetchCheck(); else renderCheck();
 }
 async function fetchCheck() {
@@ -533,7 +538,7 @@ async function fetchCheck() {
   catch (e) {
     checkError = e.message;
     if (e.code === 'LINE_AUTH') { idToken = ''; who = { kind: 'phone' }; checkAuth = null; checkError = 'LINEの確認の時間が切れました。この画面を閉じて開き直すか、電話番号と予約番号でお調べください。'; }
-    else if (e.code === 'NOT_FOUND') { checkAuth = null; checkError = 'ご予約が見つかりませんでした。電話番号と予約番号をお確かめください。'; }
+    else if (e.code === 'NOT_FOUND') { checkAuth = null; checkError = `ご予約が見つかりませんでした。電話番号${idToken ? '' : 'と予約番号'}をお確かめください。`; }
     else if (e.code === 'TOO_MANY') checkAuth = null;
   }
   if (step === 5) renderCheck(); notice = '';
@@ -544,21 +549,29 @@ function resvHTML(r) {
   if (r.state === '予約') foot = r.canChange || r.canCancel ? `<div class="two"><button class="ghost" data-change="${id}">変更する</button><button class="ghost" data-cancel="${id}">取り消す</button></div><p class="muted">変更・取り消しは、調理を始める5分前までできます。</p>` : `<p class="muted">調理の準備に入るため、変更・取り消しはできません。ご用の方は、受け取りのときにお店でお声がけください。</p>`;
   return `<div class="review-card resv ${r.state === 'キャンセル' ? 'off' : ''}"><p class="resv-head"><span class="number">${id}</span><span class="state">${escape(state)}</span></p><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${r.state === '予約' ? payCardHTML(r) : ''}${itemsTextHTML(r)}${foot}</div>`;
 }
+/** LINEから開いた方は電話番号だけ。LINEで確かめられない方は、ほかの人に見られないよう予約番号もうかがう */
+function checkFormHTML(lead) {
+  const phone = '<label class="field" for="check-phone">電話番号</label><input id="check-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="例：09012345678">';
+  const number = '<label class="field" for="check-id">予約番号</label><input id="check-id" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="例：KJ-0001">';
+  return `<form id="check-form" novalidate><p class="lead">${lead || (idToken ? 'ご予約のときの電話番号を入力してください。' : 'ご予約のときの電話番号と、完了画面に出た予約番号を入力してください。')}</p>${phone}${idToken ? '' : number}<p class="error" id="check-error" role="alert" hidden></p><p class="muted">${idToken ? '見つからないときは' : '予約番号が分からないときは'}、お店のLINEにご連絡ください。</p><button type="submit" class="primary wide">調べる</button></form>`;
+}
 function renderCheck(loading = false) {
   let body = checkError ? `<p class="error" role="alert">${escape(checkError)}</p>` : '';
   if (loading || (!checkList && !checkError && checkAuth)) body += '<p class="loading" role="status">ご予約を調べています…</p>';
   else if (checkList) {
     const off = r => r.state === 'キャンセル' ? 1 : 0, up = checkList.filter(r => r.date >= (config?.today || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }))).sort((a, b) => off(a) - off(b) || (a.date + a.time).localeCompare(b.date + b.time));
-    body += up.length ? up.map(resvHTML).join('') : '<p class="lead">これからのご予約はありません。</p>';
-    if (!idToken) body += '<button class="ghost" data-check-other>別の予約を調べる</button>';
+    const byLine = idToken && !checkAuth?.phone;
+    body += up.length ? up.map(resvHTML).join('') : `<p class="lead">${byLine ? 'このLINEでとったご予約は見つかりませんでした。' : 'これからのご予約はありません。'}</p>`;
+    body += byLine && !up.length ? checkFormHTML('予約したのに出てこないときは、ご予約のときの電話番号で調べられます。') : '<button class="ghost" data-check-other>別の予約を調べる</button>';
   } else if (checkAuth) body += '<button class="ghost" data-check-retry>もう一度調べる</button>';
-  else body += `<form id="check-form" novalidate><p class="lead">ご予約のときの電話番号と、完了画面に出た予約番号を入力してください。</p><label class="field" for="check-phone">電話番号</label><input id="check-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="例：09012345678"><label class="field" for="check-id">予約番号</label><input id="check-id" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="例：KJ-0001"><p class="error" id="check-error" role="alert" hidden></p><button type="submit" class="primary wide">調べる</button></form>`;
+  else body += checkFormHTML();
+  if (idToken && !loading && (checkAuth?.phone || !checkAuth)) body += '<button class="ghost" data-check-line>LINEのご予約に戻る</button>';
   $('#main').innerHTML = `<div class="page"><button class="back" data-home>‹ メニューへ</button><h1 tabindex="-1">ご予約の確認</h1>${noticeHTML()}${body}</div>`;
 }
 function submitCheck() {
-  const phone = $('#check-phone').value, n = digits($('#check-id').value);
-  if (!/^0\d{9,10}$/.test(digits(phone)) || !n || n.length > 8) { $('#check-error').textContent = '電話番号と予約番号をご入力ください。'; $('#check-error').hidden = false; return; }
-  checkAuth = { phone, reservationId: 'KJ-' + String(Number(n)).padStart(4, '0') }; fetchCheck();
+  const phone = $('#check-phone').value, n = digits($('#check-id')?.value);
+  if (!/^0\d{9,10}$/.test(digits(phone)) || (!idToken && (!n || n.length > 8))) { $('#check-error').textContent = idToken ? '電話番号をご入力ください。' : '電話番号と予約番号をご入力ください。'; $('#check-error').hidden = false; return; }
+  checkAuth = idToken ? { ...auth(), phone } : { phone, reservationId: 'KJ-' + String(Number(n)).padStart(4, '0') }; fetchCheck();
 }
 function startChange(id) {
   const r = checkList?.find(x => x.reservationId === id); if (!r) return;
@@ -638,6 +651,7 @@ document.addEventListener('click', e => {
   else if ('today' in d) setOtherDay(false);
   else if ('openCheck' in d || b.id === 'check-link') openCheck();
   else if ('checkOther' in d) { checkAuth = null; checkList = null; checkError = ''; renderCheck(); }
+  else if ('checkLine' in d) { checkAuth = null; openCheck(); }
   else if ('checkRetry' in d) fetchCheck();
   else if ('home' in d) showStep(0, true);
   else if ('reload' in d) start();
@@ -684,7 +698,7 @@ async function start() {
   if (checkFirst) openCheck(); else if (step === 0) updateBar();
   identity.then(updateBar);
   // LINEから予約ページを開いたことを、お店に知らせる（予約の確認のときは知らせない）。失敗しても予約には影響しない
-  if (!checkFirst && !openTold) { openTold = true; identity.then(() => idToken && call('opened', { idToken })).catch(() => {}); }
+  if (!checkFirst && !openTold) { openTold = true; identity.then(() => idToken && call('opened', auth())).catch(() => {}); }
 }
 start();
 
