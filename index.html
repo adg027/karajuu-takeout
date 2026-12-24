@@ -470,7 +470,7 @@ function renderDone() {
   $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
 }
 /** LINEの中で開いているときだけ、お客様のトークに控えを1通送る（お店のチャット一覧に出るように）。失敗しても予約には関係しない */
-function chatText(r) { return `【${r.edited ? '予約を変更しました' : '予約しました'}】\n${pickupText(r.date, r.time)} 受け取り\n予約番号 ${r.reservationId}\n\n＜ご注文＞\n${r.items.split('、').map(x => `・${x}`).join('\n')}\n合計 ${yen(r.total)}`; }
+function chatText(r) { return `【${r.edited ? '予約を変更しました' : '予約しました'}】\n${pickupText(r.date, r.time)} 受け取り\n予約番号 ${r.reservationId}\n\n＜ご注文＞\n${r.items.split('、').map(x => `・${x}`).join('\n')}\n合計 ${yen(r.total)}${r.pay ? `\nお支払い予定 ${r.pay}` : ''}`; }
 function tellChat(r) {
   try {
     const l = window.liff;
