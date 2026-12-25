@@ -470,7 +470,7 @@ function renderReview() {
 function payCardHTML(r) { return `<div class="pay-big"><span>お支払い</span><strong>${Number(r.total).toLocaleString('ja-JP')}円</strong><span>${escape(r.pay)}の予定</span></div>${r.pay === 'PayPay' ? '<p class="muted">店頭でお店のQRコードを読み、この金額を入れてください。</p>' : ''}`; }
 function renderDone() {
   const r = result;
-  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div id="chat-fail" aria-live="polite">${chatFailHTML(r)}</div><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
+  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div id="chat-fail" aria-live="polite">${chatFailHTML(r)}</div><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが自動では届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
 }
 /** LINEの中で開いているときだけ、お客様のトークに控えを1通送る（お店のチャット一覧に出るように）。失敗しても予約には関係しない */
 function chatText(r) { return `【${r.edited ? '予約を変更しました' : '予約しました'}】\n${pickupText(r.date, r.time)} 受け取り\n予約番号 ${r.reservationId}\n\n＜ご注文＞\n${r.items.split('、').map(x => `・${x}`).join('\n')}\n合計 ${yen(r.total)}${r.pay ? `\nお支払い予定 ${r.pay}` : ''}`; }
@@ -478,17 +478,17 @@ function tellChat(r) {
   const failed = e => { r.chatFail = String(e?.code || e?.message || 'なし').slice(0, 40); const box = $('#chat-fail'); if (box && result === r) box.innerHTML = chatFailHTML(r); };
   try {
     const l = window.liff;
-    if (!idToken) return; // LINEとつながらない予約は、完了画面で別に案内している
+    if (!idToken) return; // LINEとつながらない予約は、完了画面に「LINEで送る」をはじめから出している
     if (!l?.isInClient?.() || !l.sendMessages) { failed({ code: '外' }); return; }
     const late = new Promise((_, ng) => setTimeout(() => ng({ code: '時間切れ' }), 8000));
     Promise.race([l.sendMessages([{ type: 'text', text: chatText(r) }]), late]).catch(failed);
   } catch (e) { failed(e); }
 }
-/** 控えを送れなかったとき：注文内容が入った状態でお店のトークを開き、お客様に送信してもらう */
+/** 控えを送れなかったとき、LINEの外から予約したとき：注文内容が入った状態でお店のトークを開き、お客様に送信してもらう */
 const OA_ID = '@499ddfmk';
 function chatFailHTML(r) {
-  if (!r.chatFail) return '';
-  return `<div class="ask"><p><strong>ご予約は入っています。</strong><br>LINEにお知らせを送れませんでした。下のボタンを押すと、ご予約の内容が入ったトークが開きます。そのまま送信してください。</p><a class="primary send" href="https://line.me/R/oaMessage/${encodeURIComponent(OA_ID)}/?${encodeURIComponent(chatText(r))}">LINEで送る</a><p class="muted">理由の番号：${escape(r.chatFail)}</p></div>`;
+  if (idToken && !r.chatFail) return '';
+  return `<div class="ask"><p><strong>ご予約は入っています。</strong><br>${idToken ? 'LINEにお知らせを送れませんでした。' : 'LINEにご予約の控えを残せます。'}下のボタンを押すと、ご予約の内容が入ったトークが開きます。そのまま送信してください。</p><a class="primary send" href="https://line.me/R/oaMessage/${encodeURIComponent(OA_ID)}/?${encodeURIComponent(chatText(r))}">LINEで送る</a>${idToken ? `<p class="muted">理由の番号：${escape(r.chatFail)}</p>` : ''}</div>`;
 }
 /** 同じ内容の押し直しは同じ番号で送る。受付側が二重の予約を防ぐ */
 function requestIdFor(body) {
