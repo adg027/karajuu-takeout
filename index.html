@@ -478,7 +478,7 @@ function tellChat(r) {
   const failed = e => { r.chatFail = String(e?.code || e?.message || 'なし').slice(0, 40); const box = $('#chat-fail'); if (box && result === r) box.innerHTML = chatFailHTML(r); };
   try {
     const l = window.liff;
-    if (!idToken) return; // LINEとつながらない予約は、完了画面に「LINEで送る」をはじめから出している
+    if (!idToken) return; // LINEとつながらない予約は、完了画面に「LINEに控えを残す」をはじめから出している
     if (!l?.isInClient?.() || !l.sendMessages) { failed({ code: '外' }); return; }
     const late = new Promise((_, ng) => setTimeout(() => ng({ code: '時間切れ' }), 8000));
     Promise.race([l.sendMessages([{ type: 'text', text: chatText(r) }]), late]).catch(failed);
@@ -488,7 +488,7 @@ function tellChat(r) {
 const OA_ID = '@499ddfmk';
 function chatFailHTML(r) {
   if (idToken && !r.chatFail) return '';
-  return `<div class="ask"><p><strong>ご予約は入っています。</strong><br>${idToken ? 'LINEにお知らせを送れませんでした。' : 'LINEにご予約の控えを残せます。'}下のボタンを押すと、ご予約の内容が入ったトークが開きます。そのまま送信してください。</p><a class="primary send" href="https://line.me/R/oaMessage/${encodeURIComponent(OA_ID)}/?${encodeURIComponent(chatText(r))}">LINEで送る</a>${idToken ? `<p class="muted">理由の番号：${escape(r.chatFail)}</p>` : ''}</div>`;
+  return `<div class="ask"><p><strong>ご予約は完了しています。</strong><br>${idToken ? 'LINEにお知らせを送れませんでした。' : ''}控えがほしい方は、下のボタンで開いたトークで送信を押してください。</p><a class="primary send" href="https://line.me/R/oaMessage/${encodeURIComponent(OA_ID)}/?${encodeURIComponent(chatText(r))}">LINEに控えを残す</a>${idToken ? `<p class="muted">理由の番号：${escape(r.chatFail)}</p>` : ''}</div>`;
 }
 /** 同じ内容の押し直しは同じ番号で送る。受付側が二重の予約を防ぐ */
 function requestIdFor(body) {
