@@ -12,7 +12,7 @@
 .product{grid-template-columns:72px minmax(0,1fr) max-content}.thumb{position:relative;overflow:hidden}.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.product>.thumb{width:72px;height:72px;min-height:0;padding:0;border:0;font-size:36px;background:var(--tile)}#detail .thumb{width:min(100%,340px);height:auto;aspect-ratio:1;font-size:96px}.name{display:block;overflow:visible;-webkit-line-clamp:unset;overflow-wrap:anywhere}.quantity{gap:8px;justify-content:flex-end}.quantity button,.inline-quantity button{width:48px;min-width:48px;min-height:48px;flex-shrink:0}.quantity output,.inline-quantity output{min-width:24px;font-weight:800}.addon .addon-row{grid-template-columns:minmax(0,1fr) max-content}.honey-hint{grid-column:1/-1;min-height:48px;text-align:left;font-size:15px;color:var(--dark);border:0;background:transparent;padding:4px 0}.badge{display:inline-block;min-width:24px;margin-left:5px;padding:0 5px;border-radius:999px;background:var(--dark);color:#fff;font-size:15px}.total{border:0;background:transparent;text-align:left;padding:0}.cart-hint{display:block;font-size:15px;color:var(--dark)}.cart-item{border-bottom:1px solid var(--line);padding:12px 0}.cart-item h3{margin:0 0 6px;font-size:17px}.cart-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.remove{padding:0 12px}.sheet-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:18px}.sheet-actions .primary{flex:1}.sheet-actions .dialog-close{margin:0}.times{grid-template-columns:repeat(4,minmax(0,1fr))}.times button:disabled{text-decoration:none}.choice:disabled{background:#e9e9e9;border-color:#d6d6d6;color:#6f6f6f;font-weight:400}.choice:disabled span{word-break:keep-all;font-size:13px;line-height:1.25}.times .slot-reason{font-size:15px;white-space:normal}.pickup{font-size:26px;font-weight:800;line-height:1.5}.field-error{margin:6px 0 0}.edit{min-height:48px}.review-row{flex-wrap:wrap}.bottom-inner{flex-wrap:wrap}.bottom .primary{min-width:140px}.addon{scroll-margin-top:calc(var(--tab-height) + 12px)}
 @media(max-width:359px){.product{grid-template-columns:minmax(0,1fr) max-content}.product>.thumb{display:none}.addon .addon-row{grid-template-columns:1fr}.notice{flex-wrap:wrap}}
 .steps,.notice,.tabs,.order-short{background:var(--band)}.order-short{border:0}.review-card{position:relative}.review-card>.edit{float:none;position:absolute;top:12px;right:12px}.review-card>h2:first-of-type{padding-right:72px;min-height:48px;display:flex;align-items:center;margin-top:0}.review-row{flex-wrap:nowrap}.review-row>:last-child{white-space:nowrap;text-align:right}
-.ask{border:2px solid var(--accent);border-radius:14px;padding:18px 16px;margin-top:14px;text-align:center}.ask p{margin:0 0 10px}.ask .last4{font-size:34px;font-weight:800;letter-spacing:.12em;line-height:1.3}.ask .primary{width:100%;min-height:52px}
+.ask{border:2px solid var(--accent);border-radius:14px;padding:18px 16px;margin-top:14px;text-align:center}.ask p{margin:0 0 10px}.ask .last4{font-size:34px;font-weight:800;letter-spacing:.12em;line-height:1.3}.ask .primary{width:100%;min-height:52px}.ask .send{display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:10px;font-weight:700}.ask .muted{margin:10px 0 0}
 .sources{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:0;padding:0;margin:0}.sources .choice{min-height:48px}.lead{background:var(--band);border-radius:10px;padding:12px 14px;margin:12px 0}
 .ghost{display:block;width:100%;min-height:52px;margin-top:10px;border:1px solid var(--ink);background:#fff;color:var(--ink);border-radius:10px;font-weight:700}
 .primary.wide{display:block;width:100%;margin-top:18px}.banner{padding:0 14px}.banner:empty{display:none}.loading{padding:32px 0;text-align:center;color:#715a45}.notice-box{border:1px solid currentColor;border-radius:10px;padding:12px 14px;background:#fff}
@@ -21,6 +21,9 @@
 .item-list{margin:12px 0;padding-left:1.3em}.resv-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0}.resv .number{font-size:24px}.state{border:1px solid var(--ink);border-radius:999px;padding:2px 12px;font-weight:700;white-space:nowrap}.resv.off{background:#f3eee8;color:#625448}.resv.off .pickup{text-decoration:line-through;font-size:20px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #check-link{padding:0 14px;font-size:15px;min-height:44px}.notice button{min-height:44px;border:0;background:transparent;color:var(--dark);text-decoration:underline;padding:0 6px;white-space:nowrap}h1:focus{outline:none}.nb{white-space:nowrap}.pickup{font-size:24px}.notice{align-items:center;padding-top:2px;padding-bottom:2px}.total:disabled{background:transparent;color:var(--ink)}
 .shop-notice{margin:14px 0;padding:14px 16px;background:#fff8dc;border-left:5px solid #c9201a;border-radius:8px;overflow-wrap:anywhere}.shop-notice>strong{color:#a51c17}.shop-notice>p{margin:8px 0 0}
+/* 下の帯：スマホでは合計を上、ボタンを横いっぱいに。押すところを迷わせない */
+#time-area{scroll-margin-bottom:150px}
+@media(max-width:539px){.bottom{padding-top:8px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}.bottom-inner{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px}.total{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px}.bottom .total:disabled{min-height:36px}.total strong{margin-left:auto;order:2}.cart-hint{order:1}.bottom .primary{flex:none;width:100%;max-width:none;min-height:62px;font-size:20px}.bottom .primary.todo{font-size:18px}}
 </style>
 </head>
 <body>
@@ -467,16 +470,25 @@ function renderReview() {
 function payCardHTML(r) { return `<div class="pay-big"><span>お支払い</span><strong>${Number(r.total).toLocaleString('ja-JP')}円</strong><span>${escape(r.pay)}の予定</span></div>${r.pay === 'PayPay' ? '<p class="muted">店頭でお店のQRコードを読み、この金額を入れてください。</p>' : ''}`; }
 function renderDone() {
   const r = result;
-  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
+  $('#main').innerHTML = `<div class="page success"><div class="check" aria-hidden="true">✓</div><h1 tabindex="-1">${r.edited ? 'ご予約を変更しました' : 'ご予約ありがとうございます'}</h1><div id="chat-fail" aria-live="polite">${chatFailHTML(r)}</div><div class="review-card"><p>予約番号</p><div class="number">${escape(r.reservationId)}</div><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${payCardHTML(r)}<p>お店でこの画面か予約番号をお見せください。</p>${itemsTextHTML(r)}<p class="muted">唐じゅう（${SHOP_AREA}）</p></div><p class="lead">変更・取り消しは、調理を始める5分前まで「予約の確認」からできます。${idToken ? '' : '<br><strong>このご予約は、LINEのお知らせが届きません。</strong>確認には<strong>電話番号と予約番号</strong>が必要です。番号を控えるか、この画面を保存してください。'}</p><button class="primary" data-open-check>予約の確認を見る</button><button class="ghost" data-home>メニューに戻る</button></div>`;
 }
 /** LINEの中で開いているときだけ、お客様のトークに控えを1通送る（お店のチャット一覧に出るように）。失敗しても予約には関係しない */
 function chatText(r) { return `【${r.edited ? '予約を変更しました' : '予約しました'}】\n${pickupText(r.date, r.time)} 受け取り\n予約番号 ${r.reservationId}\n\n＜ご注文＞\n${r.items.split('、').map(x => `・${x}`).join('\n')}\n合計 ${yen(r.total)}${r.pay ? `\nお支払い予定 ${r.pay}` : ''}`; }
 function tellChat(r) {
+  const failed = e => { r.chatFail = String(e?.code || e?.message || 'なし').slice(0, 40); const box = $('#chat-fail'); if (box && result === r) box.innerHTML = chatFailHTML(r); };
   try {
     const l = window.liff;
-    if (!idToken || !l?.isInClient?.() || !l.sendMessages) return;
-    Promise.resolve(l.sendMessages([{ type: 'text', text: chatText(r) }])).catch(() => {});
-  } catch (e) { /* 送れなくても予約は済んでいる */ }
+    if (!idToken) return; // LINEとつながらない予約は、完了画面で別に案内している
+    if (!l?.isInClient?.() || !l.sendMessages) { failed({ code: '外' }); return; }
+    const late = new Promise((_, ng) => setTimeout(() => ng({ code: '時間切れ' }), 8000));
+    Promise.race([l.sendMessages([{ type: 'text', text: chatText(r) }]), late]).catch(failed);
+  } catch (e) { failed(e); }
+}
+/** 控えを送れなかったとき：注文内容が入った状態でお店のトークを開き、お客様に送信してもらう */
+const OA_ID = '@499ddfmk';
+function chatFailHTML(r) {
+  if (!r.chatFail) return '';
+  return `<div class="ask"><p><strong>ご予約は入っています。</strong><br>LINEにお知らせを送れませんでした。下のボタンを押すと、ご予約の内容が入ったトークが開きます。そのまま送信してください。</p><a class="primary send" href="https://line.me/R/oaMessage/${encodeURIComponent(OA_ID)}/?${encodeURIComponent(chatText(r))}">LINEで送る</a><p class="muted">理由の番号：${escape(r.chatFail)}</p></div>`;
 }
 /** 同じ内容の押し直しは同じ番号で送る。受付側が二重の予約を防ぐ */
 function requestIdFor(body) {
