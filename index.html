@@ -534,20 +534,38 @@ async function openCheck() {
 }
 async function fetchCheck() {
   checkError = ''; checkList = null; renderCheck(true);
-  try { checkList = await call('myReservations', checkAuth); pendingMark(false); }
-  catch (e) {
-    checkError = e.message;
-    if (e.code === 'LINE_AUTH') { idToken = ''; who = { kind: 'phone' }; checkAuth = null; checkError = 'LINEの確認の時間が切れました。この画面を閉じて開き直すか、電話番号と予約番号でお調べください。'; }
-    else if (e.code === 'NOT_FOUND') { checkAuth = null; checkError = `ご予約が見つかりませんでした。電話番号${idToken ? '' : 'と予約番号'}をお確かめください。`; }
-    else if (e.code === 'TOO_MANY') checkAuth = null;
+  const { xmasId, ...normal } = checkAuth, xmas = askXmas(xmasId ? { ...normal, reservationId: xmasId } : normal);
+  try {
+    if (!idToken && !normal.reservationId) throw Object.assign(new Error(), { code: 'NOT_FOUND' }); // オードブルの番号だけのとき
+    checkList = await call('myReservations', normal); pendingMark(false);
+  } catch (e) {
+    const found = e.code === 'NOT_FOUND' && await xmas;
+    if (found?.length) checkList = [];
+    else {
+      checkError = e.message;
+      if (e.code === 'LINE_AUTH') { idToken = ''; who = { kind: 'phone' }; checkAuth = null; checkError = 'LINEの確認の時間が切れました。この画面を閉じて開き直すか、電話番号と予約番号でお調べください。'; }
+      else if (e.code === 'NOT_FOUND') { checkAuth = null; checkError = `ご予約が見つかりませんでした。電話番号${idToken ? '' : 'と予約番号'}をお確かめください。`; }
+      else if (e.code === 'TOO_MANY') checkAuth = null;
+    }
   }
+  const extra = await xmas; xmasFailed = !extra; if (checkList && extra) checkList = checkList.concat(extra);
   if (step === 5) renderCheck(); notice = '';
 }
+/** クリスマスのオードブルの予約も一緒に出す。調べられないときは null（ふだんの予約はそのまま出す） */
+const XMAS_LAST = '2026-12-27';
+let xmasFailed = false;
+async function askXmas(data) {
+  if (todayJst() > XMAS_LAST || (!idToken && !data.reservationId?.startsWith('XM-'))) return [];
+  const late = new Promise((_, ng) => setTimeout(() => ng(new Error('late')), 10000)); // ふだんの予約を長く待たせない
+  try { return await Promise.race([call('myXmas', data), late]); } catch (e) { return e.code === 'NOT_FOUND' ? [] : null; }
+}
+function todayJst() { return config?.today || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }); }
 function resvHTML(r) {
   const id = escape(r.reservationId), state = { '予約': 'ご予約中', 'キャンセル': '取り消し済み' }[r.state] || r.state;
   let foot = '';
-  if (r.state === '予約') foot = r.canChange || r.canCancel ? `<div class="two"><button class="ghost" data-change="${id}">変更する</button><button class="ghost" data-cancel="${id}">取り消す</button></div><p class="muted">変更・取り消しは、調理を始める5分前までできます。</p>` : `<p class="muted">調理の準備に入るため、変更・取り消しはできません。ご用の方は、受け取りのときにお店でお声がけください。</p>`;
-  return `<div class="review-card resv ${r.state === 'キャンセル' ? 'off' : ''}"><p class="resv-head"><span class="number">${id}</span><span class="state">${escape(state)}</span></p><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${r.state === '予約' ? payCardHTML(r) : ''}${itemsTextHTML(r)}${foot}</div>`;
+  if (r.xmas) foot = r.state === '予約' ? '<p class="muted">お支払いは、受け取りのときに店頭でお願いします。変更などのご用は、公式LINEでご連絡ください。</p>' : '';
+  else if (r.state === '予約') foot = r.canChange || r.canCancel ? `<div class="two"><button class="ghost" data-change="${id}">変更する</button><button class="ghost" data-cancel="${id}">取り消す</button></div><p class="muted">変更・取り消しは、調理を始める5分前までできます。</p>` : `<p class="muted">調理の準備に入るため、変更・取り消しはできません。ご用の方は、受け取りのときにお店でお声がけください。</p>`;
+  return `<div class="review-card resv ${r.state === 'キャンセル' ? 'off' : ''}"><p class="resv-head"><span class="number">${id}</span><span class="state">${escape(state)}</span></p><p class="pickup">${pickupText(r.date, r.time)} <span class="nb">受け取り</span></p>${r.xmas ? '<p><strong>クリスマスオードブル</strong></p>' : r.state === '予約' ? payCardHTML(r) : ''}${itemsTextHTML(r)}${foot}</div>`;
 }
 /** LINEから開いた方は電話番号だけ。LINEで確かめられない方は、ほかの人に見られないよう予約番号もうかがう */
 function checkFormHTML(lead) {
@@ -557,9 +575,10 @@ function checkFormHTML(lead) {
 }
 function renderCheck(loading = false) {
   let body = checkError ? `<p class="error" role="alert">${escape(checkError)}</p>` : '';
+  if (!loading && xmasFailed) body += '<p class="error" role="alert">クリスマスのオードブルのご予約は、いま調べられませんでした。時間をおいて開き直してください。</p>';
   if (loading || (!checkList && !checkError && checkAuth)) body += '<p class="loading" role="status">ご予約を調べています…</p>';
   else if (checkList) {
-    const off = r => r.state === 'キャンセル' ? 1 : 0, up = checkList.filter(r => r.date >= (config?.today || new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }))).sort((a, b) => off(a) - off(b) || (a.date + a.time).localeCompare(b.date + b.time));
+    const off = r => r.state === 'キャンセル' ? 1 : 0, up = checkList.filter(r => r.date >= todayJst()).sort((a, b) => off(a) - off(b) || (a.date + a.time).localeCompare(b.date + b.time));
     const byLine = idToken && !checkAuth?.phone;
     body += up.length ? up.map(resvHTML).join('') : `<p class="lead">${byLine ? 'このLINEでとったご予約は見つかりませんでした。' : 'これからのご予約はありません。'}</p>`;
     body += byLine && !up.length ? checkFormHTML('予約したのに出てこないときは、ご予約のときの電話番号で調べられます。') : '<button class="ghost" data-check-other>別の予約を調べる</button>';
@@ -568,10 +587,15 @@ function renderCheck(loading = false) {
   if (idToken && !loading && (checkAuth?.phone || !checkAuth)) body += '<button class="ghost" data-check-line>LINEのご予約に戻る</button>';
   $('#main').innerHTML = `<div class="page"><button class="back" data-home>‹ メニューへ</button><h1 tabindex="-1">ご予約の確認</h1>${noticeHTML()}${body}</div>`;
 }
+/** 番号の頭がXMならオードブル、KJならふだんの予約。数字だけなら両方を調べる */
+function phoneAuth(phone, raw, n) {
+  const mark = raw.normalize('NFKC').toUpperCase(), kj = !mark.includes('X'), xm = !mark.includes('K');
+  return { phone, ...(kj && { reservationId: 'KJ-' + n }), ...(xm && todayJst() <= XMAS_LAST && { xmasId: 'XM-' + n }) };
+}
 function submitCheck() {
   const phone = $('#check-phone').value, n = digits($('#check-id')?.value);
   if (!/^0\d{9,10}$/.test(digits(phone)) || (!idToken && (!n || n.length > 8))) { $('#check-error').textContent = idToken ? '電話番号をご入力ください。' : '電話番号と予約番号をご入力ください。'; $('#check-error').hidden = false; return; }
-  checkAuth = idToken ? { ...auth(), phone } : { phone, reservationId: 'KJ-' + String(Number(n)).padStart(4, '0') }; fetchCheck();
+  checkAuth = idToken ? { ...auth(), phone } : phoneAuth(phone, $('#check-id').value, String(Number(n)).padStart(4, '0')); fetchCheck();
 }
 function startChange(id) {
   const r = checkList?.find(x => x.reservationId === id); if (!r) return;
@@ -650,7 +674,7 @@ document.addEventListener('click', e => {
   else if ('stopEdit' in d) stopEdit();
   else if ('today' in d) setOtherDay(false);
   else if ('openCheck' in d || b.id === 'check-link') openCheck();
-  else if ('checkOther' in d) { checkAuth = null; checkList = null; checkError = ''; renderCheck(); }
+  else if ('checkOther' in d) { checkAuth = null; checkList = null; checkError = ''; xmasFailed = false; renderCheck(); }
   else if ('checkLine' in d) { checkAuth = null; openCheck(); }
   else if ('checkRetry' in d) fetchCheck();
   else if ('home' in d) showStep(0, true);
